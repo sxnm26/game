@@ -1,0 +1,19 @@
+{
+  "name": "한 자루",
+  "short_name": "한 자루",
+  "description": "현대 소총 한 자루로 정면에서 몰려오는 중세 대군을 막아내는 3D 슈팅 게임",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#20241f",
+  "theme_color": "#20241f",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2320241f'/%3E%3Cpath d='M8 30h40v-4h4v4h6v5H38l-3 14h-8l2-14H20l-6 8H8z' fill='%23f6ecd6'/%3E%3Cpath d='M38 14h14l-4 4 4 4H38z' fill='%23d8412a'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
