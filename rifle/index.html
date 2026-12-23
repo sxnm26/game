@@ -16,12 +16,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--ink:#20241f;--cream:#f6ecd6;--mut:#cfc6b0;--acc:#d8412a;--straw:#e2b95a;--plate:rgba(27,31,27,.74);
+:root{color-scheme:dark;--ink:#1d1a20;--cream:#fbeedd;--mut:#d9c7b8;--acc:#d8412a;--straw:#f0b45c;--plate:rgba(24,20,28,.42);
   --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
   --body:'IBM Plex Sans KR',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
   --title:'Black Han Sans','IBM Plex Sans KR',sans-serif;--num:'Barlow Condensed','IBM Plex Sans KR',sans-serif}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;background:#cfc3a4;overscroll-behavior:none}
+html,body{height:100%;margin:0;overflow:hidden;background:#8d6a62;overscroll-behavior:none}
 body{word-break:keep-all;color:var(--cream);font:16px/1.5 var(--body);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 #stage{position:fixed;inset:0;touch-action:none;overflow:hidden}
@@ -29,90 +29,84 @@ body{word-break:keep-all;color:var(--cream);font:16px/1.5 var(--body);-webkit-us
 .playing:not(.touch) #stage{cursor:none}
 
 /* ---------- 게임 화면 표시 ---------- */
-#hud{position:absolute;inset:0;pointer-events:none}
-.plate{position:absolute;background:var(--plate);border-radius:6px;padding:10px 14px}
-.plate small{display:block;font-size:13px;line-height:1.2;color:var(--mut)}
-.big{font:700 44px/1 var(--num);font-variant-numeric:tabular-nums}
-#hWave{left:calc(16px + var(--sl));top:calc(16px + var(--st));width:200px}
-#hWave .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-#hWave .row span:last-child{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
-.bar{height:6px;border-radius:3px;background:rgba(246,236,214,.2);overflow:hidden;margin-top:8px}
+#hud{position:absolute;inset:0;pointer-events:none;text-shadow:0 1px 2px rgba(20,14,22,.55)}
+.plate{position:absolute;background:var(--plate);border-radius:8px;padding:8px 12px;font-variant-numeric:tabular-nums}
+.plate small{font-size:13px;line-height:1.2;color:var(--mut)}
+.big{font:700 30px/1 var(--num)}
+.bar{height:4px;border-radius:2px;background:rgba(251,238,221,.22);overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;width:100%;background:var(--straw);transform-origin:left}
-#hKill{right:calc(16px + var(--sr));top:calc(16px + var(--st));text-align:right;min-width:140px}
-#hKill .big{font-size:56px;display:inline-block;transform-origin:right center}
-#hHp{left:calc(16px + var(--sl));bottom:calc(16px + var(--sb));width:280px}
-#hHp .row{display:flex;align-items:baseline;gap:10px}
-#hHp .bar{height:12px;border-radius:3px}
+.row{display:flex;align-items:baseline;gap:8px}
+.row .r{margin-left:auto}
+#hWave{left:calc(14px + var(--sl));top:calc(14px + var(--st));width:176px}
+#hKill{right:calc(14px + var(--sr));top:calc(14px + var(--st));text-align:right}
+#hKill .big{font-size:38px;display:inline-block;transform-origin:right center}
+#hKill small{display:block}
+#hHp{left:calc(14px + var(--sl));bottom:calc(14px + var(--sb));width:210px}
+#hHp .bar{height:7px;border-radius:3px}
 #hHp .bar i{background:var(--cream);transition:transform .12s}
-#hHp.low .bar i{background:var(--acc)}#hHp.low .big{color:#ff8a74}
-#hGun{right:calc(16px + var(--sr));bottom:calc(16px + var(--sb));width:270px}
-#modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
-#modes div{padding:5px 8px;border-radius:4px;font-size:14px;display:flex;justify-content:space-between;color:var(--mut);background:rgba(246,236,214,.09)}
-#modes div b{font:700 16px/1.35 var(--num);font-variant-numeric:tabular-nums}
-#modes .on{background:var(--cream);color:var(--ink);font-weight:700}
-#hGun .row{display:flex;align-items:baseline;gap:8px}
-#hGun .row .big{font-size:60px}
-#hGun .row span:nth-child(2){font:600 24px/1 var(--num);color:var(--mut)}
-#gunState{margin-left:auto;font-size:15px;font-weight:600}
-#hGun.empty .big{color:#ff8a74}
-#hGun .bar i{background:var(--straw)}
-#skills{position:absolute;left:calc(16px + var(--sl));bottom:calc(112px + var(--sb));display:flex;gap:8px}
-#skills div{position:relative;overflow:hidden;background:var(--plate);border-radius:6px;padding:8px 12px;font-size:14px;display:flex;gap:8px;align-items:center;color:var(--mut)}
+#hHp.low .bar i{background:#ff6a4e}#hHp.low .big{color:#ff9a84}
+#hGun{right:calc(14px + var(--sr));bottom:calc(14px + var(--sb));width:210px}
+#modes{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#modes div{padding:3px 0;border-radius:5px;font-size:14px;text-align:center;color:var(--mut)}
+#modes .on{background:var(--cream);color:var(--ink);font-weight:700;text-shadow:none}
+#nades{display:flex;align-items:center;gap:5px;margin-top:8px}
+#nades i{width:12px;height:20px;border-radius:6px 6px 3px 3px;border:2px solid rgba(251,238,221,.5)}
+#nades i.on{background:var(--straw);border-color:var(--straw)}
+#nades small{margin-left:auto}
+#skills{position:absolute;left:calc(14px + var(--sl));bottom:calc(86px + var(--sb));display:flex;gap:6px}
+#skills div{position:relative;overflow:hidden;background:var(--plate);border-radius:7px;padding:5px 9px;font-size:13px;display:flex;gap:6px;align-items:center;color:var(--mut)}
 #skills div.ok{color:var(--cream)}
-#skills i{position:absolute;inset:0;background:rgba(246,236,214,.2);transform-origin:left;transform:scaleX(0)}
-kbd{font:700 13px/1 var(--body);padding:5px 7px;border-radius:4px;background:var(--cream);color:var(--ink);display:inline-block;min-width:24px;text-align:center}
+#skills i{position:absolute;inset:0;background:rgba(251,238,221,.2);transform-origin:left;transform:scaleX(0)}
+kbd{font:700 13px/1 var(--body);padding:4px 7px;border-radius:4px;background:var(--cream);color:var(--ink);display:inline-block;min-width:23px;text-align:center;text-shadow:none}
 #skills div:not(.ok) kbd{opacity:.5}
 #ret{position:absolute;left:50%;top:50%;width:320px;height:320px;margin:-160px 0 0 -160px}
 body:not(.playing) #ret{display:none}
-#banner{position:absolute;left:50%;top:19%;transform:translateX(-50%);text-align:center;white-space:nowrap;opacity:0;transition:opacity .3s}
+#combo{position:absolute;left:calc(50% + 58px);top:calc(50% + 24px);font:700 26px/1 var(--num);opacity:0;transform-origin:left center;white-space:nowrap}
+#combo span{font:600 14px/1 var(--body);margin-left:4px}
+#boom{position:absolute;left:50%;top:27%;transform:translateX(-50%);text-align:center;white-space:nowrap;opacity:0}
+#boom.on{animation:boom 1.7s ease-out}
+#boom b{font:400 clamp(52px,10vw,104px)/1 var(--title);color:#ffd48a;text-shadow:0 3px 0 #7d2410,0 0 34px rgba(255,120,40,.55)}
+@keyframes boom{0%{opacity:0;scale:1.6}12%{opacity:1;scale:1}75%{opacity:1;scale:1}100%{opacity:0;scale:.96}}
+#banner{position:absolute;left:50%;top:15%;transform:translateX(-50%);text-align:center;white-space:nowrap;opacity:0;transition:opacity .3s}
 #banner.on{opacity:1}
-#banner b{display:block;font:400 clamp(34px,6vw,64px)/1.05 var(--title);text-shadow:0 2px 0 var(--ink),0 0 26px rgba(32,36,31,.75)}
-#banner span{display:inline-block;margin-top:8px;background:var(--plate);border-radius:4px;padding:3px 12px;font-size:16px}
-#outside{position:absolute;left:50%;top:34%;transform:translateX(-50%);background:var(--acc);color:#fff;font-weight:700;padding:10px 18px;border-radius:6px;font-size:18px;white-space:nowrap}
-#hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 46%,rgba(150,32,16,.78))}
-#dbg{position:absolute;left:50%;top:4px;transform:translateX(-50%);font:600 13px/1.3 monospace;background:#000a;padding:4px 8px;white-space:pre}
+#banner b{display:block;font:400 clamp(30px,5vw,54px)/1.05 var(--title);text-shadow:0 2px 0 var(--ink),0 0 24px rgba(29,26,32,.7)}
+#banner span{display:inline-block;margin-top:6px;background:var(--plate);border-radius:5px;padding:2px 11px;font-size:15px}
+#hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 62%,rgba(176,24,12,.78))}
+#dbg{position:absolute;left:50%;top:4px;transform:translateX(-50%);font:600 13px/1.3 monospace;background:#000a;padding:4px 8px;white-space:pre;z-index:3}
 
 /* ---------- 터치 조작 ---------- */
 #touch{position:absolute;inset:0;display:none;pointer-events:none}
 .touch.playing #touch{display:block}
-#joy{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid rgba(246,236,214,.55);background:rgba(27,31,27,.32);left:calc(100px + var(--sl));top:calc(100% - 100px - var(--sb))}
-#joy.run{border-color:var(--straw);box-shadow:0 0 0 3px rgba(226,185,90,.35)}
-#joy i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(246,236,214,.82)}
-.tb{position:absolute;pointer-events:auto;touch-action:none;width:66px;height:66px;border-radius:50%;border:2px solid rgba(246,236,214,.55);background:rgba(27,31,27,.58);color:var(--cream);font:700 15px/1.1 var(--body);padding:0;overflow:hidden}
-.tb i{position:absolute;inset:0;background:rgba(10,12,10,.62);transform-origin:bottom;transform:scaleY(0)}
+#joy{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid rgba(251,238,221,.45);background:rgba(24,20,28,.26);left:calc(100px + var(--sl));top:calc(100% - 100px - var(--sb))}
+#joy.run{border-color:var(--straw);box-shadow:0 0 0 3px rgba(240,180,92,.35)}
+#joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(251,238,221,.75)}
+.tb{position:absolute;pointer-events:auto;touch-action:none;width:64px;height:64px;border-radius:50%;border:2px solid rgba(251,238,221,.5);background:rgba(24,20,28,.46);color:var(--cream);font:700 15px/1.1 var(--body);padding:0;overflow:hidden}
+.tb i{position:absolute;inset:0;background:rgba(10,8,12,.62);transform-origin:bottom;transform:scaleY(0)}
 .tb span{position:relative}
+.tb b{position:relative;display:block;font:700 20px/1 var(--num)}
 .tb.down{background:var(--cream);color:var(--ink)}
-#tFire{width:96px;height:96px;right:calc(26px + var(--sr));bottom:calc(74px + var(--sb));background:rgba(216,65,42,.82);border-color:#ffd9cf;font-size:19px}
+#tFire{width:96px;height:96px;right:calc(26px + var(--sr));bottom:calc(64px + var(--sb));background:rgba(216,65,42,.72);border-color:#ffd9cf;font-size:19px}
 #tFire.down{background:#ff6a50;color:#fff}
-#tReload{right:calc(136px + var(--sr));bottom:calc(66px + var(--sb))}
-#tMode{right:calc(122px + var(--sr));bottom:calc(146px + var(--sb))}
-#tShove{right:calc(40px + var(--sr));bottom:calc(184px + var(--sb))}
-#tDodge{right:calc(212px + var(--sr));bottom:calc(30px + var(--sb))}
-#tPause{position:absolute;pointer-events:auto;left:50%;top:calc(12px + var(--st));margin-left:-22px;width:44px;height:44px;border-radius:50%;border:2px solid rgba(246,236,214,.55);background:var(--plate);padding:0}
+#tNade{width:74px;height:74px;right:calc(134px + var(--sr));bottom:calc(52px + var(--sb));border-color:var(--straw)}
+#tNade.none{opacity:.45}
+#tMode{right:calc(124px + var(--sr));bottom:calc(138px + var(--sb))}
+#tShove{right:calc(42px + var(--sr));bottom:calc(174px + var(--sb))}
+#tDodge{right:calc(222px + var(--sr));bottom:calc(26px + var(--sb))}
+#tPause{position:absolute;pointer-events:auto;left:50%;top:calc(10px + var(--st));margin-left:-22px;width:44px;height:44px;border-radius:50%;border:2px solid rgba(251,238,221,.45);background:var(--plate);padding:0}
 #tPause::before,#tPause::after{content:'';position:absolute;top:12px;width:5px;height:16px;border-radius:1px;background:var(--cream)}
 #tPause::before{left:12px}#tPause::after{right:12px}
 .touch #skills{display:none}
-.touch #hHp{top:calc(119px + var(--st));bottom:auto;width:200px;padding:8px 14px}
-.touch #hHp .big{font-size:28px}.touch #hHp .bar{height:9px;margin-top:4px}
-.touch #hGun{top:calc(132px + var(--st));bottom:auto;width:190px;padding:8px 12px}
-.touch #hGun .row .big{font-size:38px}.touch #hGun .row span:nth-child(2){font-size:18px}
-.touch #modes{margin-bottom:4px}.touch #modes div{padding:3px 7px;font-size:13px}
+.touch #hHp{top:calc(82px + var(--st));bottom:auto;width:176px;padding:6px 12px}
+.touch #hHp .big{font-size:22px}
+.touch #hGun{top:calc(104px + var(--st));bottom:auto;width:176px;padding:6px 8px}
+.touch #banner{top:19%}
 @media(max-height:480px){
-  #hWave{top:calc(8px + var(--st));padding:6px 12px;width:170px}#hWave .big{font-size:30px}.bar{margin-top:4px}
-  #hKill{top:calc(8px + var(--st));padding:6px 12px;min-width:110px}#hKill .big{font-size:36px}
-  .touch #hHp{top:calc(82px + var(--st));width:170px;padding:5px 12px}.touch #hHp .big{font-size:22px}
-  .touch #hGun{top:calc(8px + var(--st));right:calc(134px + var(--sr));width:172px;padding:6px 10px}
-  .touch #hGun .row .big{font-size:30px}
-  #tFire{width:88px;height:88px;bottom:calc(60px + var(--sb))}
-  #tShove{bottom:calc(158px + var(--sb))}#tMode{bottom:calc(130px + var(--sb))}#tReload{bottom:calc(52px + var(--sb))}#tDodge{bottom:calc(18px + var(--sb))}
-  #banner{top:4%}#banner b{font-size:30px}#banner span{font-size:14px;margin-top:3px;padding:1px 10px}
-  .touch #banner{top:19%}
+  .touch #hGun{top:calc(14px + var(--st));right:calc(118px + var(--sr))}#hKill{min-width:92px}
+  .touch #banner{top:17%}#banner b{font-size:25px}#boom{top:20%}
 }
 @media(max-width:520px){
-  #hWave{width:150px}#banner{top:33%}#hKill{min-width:110px}#hKill .big{font-size:42px}
-  .touch #hHp{width:150px}.touch #hGun{width:168px;top:calc(120px + var(--st))}
-  #tFire{bottom:calc(84px + var(--sb))}#tReload{right:calc(132px + var(--sr));bottom:calc(58px + var(--sb))}#tMode{right:calc(128px + var(--sr));bottom:calc(136px + var(--sb))}#tShove{bottom:calc(196px + var(--sb))}#tDodge{right:calc(116px + var(--sr));bottom:calc(222px + var(--sb))}
-  #gunState{font-size:13px}
+  #hWave,.touch #hHp{width:150px}.touch #hGun{width:158px}.touch #banner{top:30%}
+  #tDodge{right:calc(116px + var(--sr));bottom:calc(212px + var(--sb))}
 }
 
 /* ---------- 시작 · 일시정지 · 종료 ---------- */
@@ -121,24 +115,27 @@ body:not(.playing) #ret{display:none}
 h1,h2{font-family:var(--title);font-weight:400;line-height:1;margin:0}
 .go{font:400 26px/1 var(--title);color:#fff;background:var(--acc);border:0;border-radius:6px;padding:18px 38px 16px;min-width:190px;cursor:pointer;box-shadow:0 5px 0 #8e2415}
 .go:hover{background:#e65139}.go:active{transform:translateY(4px);box-shadow:0 1px 0 #8e2415}
-.go:disabled{background:#6a6a5e;box-shadow:0 5px 0 #45463d;cursor:default}
-.sub{font:600 16px/1 var(--body);color:var(--cream);background:rgba(246,236,214,.13);border:1px solid rgba(246,236,214,.35);border-radius:6px;padding:14px 20px;min-height:48px;cursor:pointer}
-.sub:hover{background:rgba(246,236,214,.24)}
+.go:disabled{background:#6e6266;box-shadow:0 5px 0 #4a4146;cursor:default}
+.sub{font:600 16px/1 var(--body);color:var(--cream);background:rgba(251,238,221,.13);border:1px solid rgba(251,238,221,.35);border-radius:6px;padding:14px 20px;min-height:48px;cursor:pointer}
+.sub:hover{background:rgba(251,238,221,.24)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--straw);outline-offset:3px}
-#menu{align-items:stretch;background:linear-gradient(90deg,rgba(32,36,31,.9),rgba(32,36,31,.72) 34%,rgba(32,36,31,0) 66%)}
-#menu .in{width:min(430px,100%);margin:auto 0;display:flex;flex-direction:column;gap:18px}
-#menu h1{font-size:clamp(64px,11vw,128px);letter-spacing:-.02em}
+.seg{align-self:flex-start;justify-self:center;display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:8px;background:rgba(24,20,28,.5)}
+.seg span{font-size:14px;color:var(--mut);padding:0 6px 0 8px}
+.seg button{font:600 15px/1 var(--body);min-width:58px;min-height:44px;border:0;border-radius:6px;background:none;color:var(--cream);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--cream);color:var(--ink)}
+#menu{align-items:stretch;background:linear-gradient(90deg,rgba(29,24,32,.88),rgba(29,24,32,.68) 34%,rgba(29,24,32,0) 66%)}
+#menu .in{width:min(440px,100%);margin:auto 0;display:flex;flex-direction:column;gap:16px}
+#menu h1{font-size:clamp(64px,11vw,124px);letter-spacing:-.02em}
 #menu p{margin:0;font-size:17px;max-width:24em}
 #menu .act{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 #best1{font-size:15px;color:var(--mut)}#best1 b{display:block;font:700 30px/1 var(--num);color:var(--cream)}
-.keys{list-style:none;margin:0;padding:12px 0 0;border-top:1px solid rgba(246,236,214,.28);display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;font-size:15px}
+.keys{list-style:none;margin:0;padding:12px 0 0;border-top:1px solid rgba(251,238,221,.28);display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;font-size:15px}
 .keys li{display:flex;align-items:center;gap:8px}
 .keys .w{grid-column:1/-1}
-.note{font-size:14px!important;color:var(--mut)}
 .touch .pc,body:not(.touch) .mo{display:none}
-@media(max-height:480px){#menu .in{width:min(560px,70%);gap:10px}#menu h1{font-size:56px}#menu p{font-size:15px}.keys{font-size:14px;gap:4px 14px;padding-top:8px}.go{padding:13px 30px 11px}}
-@media(max-width:700px) and (min-height:481px){#menu{background:linear-gradient(rgba(32,36,31,.12) 12%,rgba(32,36,31,.9) 52%)}#menu .in{margin:auto 0 0}}
-#pause,#over{background:rgba(32,36,31,.8);align-items:center;justify-content:center;text-align:center}
+@media(max-height:480px){#menu .in{width:min(560px,72%);gap:9px}#menu h1{font-size:50px}#menu p{font-size:15px}.keys{font-size:14px;gap:3px 14px;padding-top:7px}.go{padding:13px 30px 11px}}
+@media(max-width:700px) and (min-height:481px){#menu{background:linear-gradient(rgba(29,24,32,.1) 12%,rgba(29,24,32,.9) 52%)}#menu .in{margin:auto 0 0}}
+#pause,#over{background:rgba(29,24,32,.76);align-items:center;justify-content:center;text-align:center}
 #pause .in,#over .in{display:grid;gap:18px;justify-items:center;margin:auto}
 #pause h2,#over h2{font-size:clamp(44px,8vw,72px)}
 #pause .act,#over .act{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
@@ -151,6 +148,7 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc);margin:0}
 #newBest{background:var(--straw);color:var(--ink);font-weight:700;border-radius:4px;padding:5px 14px;font-size:17px}
 @media(max-height:480px){#over .in,#pause .in{gap:10px}.res div:first-child b{font-size:72px}.res b{font-size:40px}#over h2,#pause h2{font-size:36px}}
 @media(max-width:520px){.res{gap:22px}.res div:first-child b{font-size:84px}.res b{font-size:40px}}
+@media(prefers-reduced-motion:reduce){#boom.on{animation-timing-function:steps(4)}}
 </style>
 </head>
 <body>
@@ -160,24 +158,25 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc);margin:0}
   <div id="hud" hidden>
     <div id="hurt"></div>
     <canvas id="ret"></canvas>
-    <div class="plate" id="hWave"><small>웨이브</small><div class="row"><span class="big" id="vWave">1</span><span id="vLeft"></span></div><div class="bar"><i id="bLeft"></i></div></div>
+    <div id="combo"><b id="vCombo"></b><span>연속 처치</span></div>
+    <div class="plate" id="hWave"><div class="row"><small>웨이브</small><span class="big" id="vWave">1</span><small class="r" id="vLeft"></small></div><div class="bar"><i id="bLeft"></i></div></div>
     <div class="plate" id="hKill"><small>처치 수</small><span class="big" id="vKill">0</span><small id="vBest"></small></div>
-    <div class="plate" id="hHp"><div class="row"><span class="big" id="vHp">100</span><small>체력</small></div><div class="bar"><i id="bHp"></i></div></div>
+    <div class="plate" id="hHp"><div class="row"><small>체력</small><span class="big r" id="vHp">100</span></div><div class="bar"><i id="bHp"></i></div></div>
     <div class="plate" id="hGun">
-      <div id="modes"><div id="mAuto">자동 <b id="nAuto">50</b></div><div id="mSemi">반자동 <b id="nSemi">30</b></div></div>
-      <div class="row"><span class="big" id="vAmmo">50</span><span id="vMag">/ 50</span><span id="gunState"></span></div>
-      <div class="bar"><i id="bGun"></i></div>
+      <div id="modes"><div id="mAuto">자동</div><div id="mSemi">반자동</div></div>
+      <div id="nades"><i></i><i></i><i></i><small id="vCharge"></small></div>
+      <div class="bar"><i id="bCharge"></i></div>
     </div>
     <div id="skills"><div id="sShove"><i></i><kbd>F</kbd>밀쳐내기</div><div id="sDodge"><i></i><kbd>Space</kbd>회피</div></div>
+    <div id="boom"><b></b></div>
     <div id="banner" role="status"><b></b><span></span></div>
-    <div id="outside" hidden>구역 이탈! 깃발 안으로 돌아가세요</div>
     <div id="dbg" hidden></div>
   </div>
 
   <div id="touch">
     <div id="joy"><i></i></div>
     <button class="tb" id="tFire" data-b="fire"><span>사격</span></button>
-    <button class="tb" id="tReload" data-b="reload"><i></i><span>장전</span></button>
+    <button class="tb" id="tNade" data-b="nade"><i></i><span>폭탄</span><b>3</b></button>
     <button class="tb" id="tMode" data-b="mode"><i></i><span>자동</span></button>
     <button class="tb" id="tShove" data-b="shove"><i></i><span>밀치기</span></button>
     <button class="tb" id="tDodge" data-b="dodge"><i></i><span>회피</span></button>
@@ -187,12 +186,13 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc);margin:0}
   <section class="sheet" id="menu">
     <div class="in">
       <h1>한 자루</h1>
-      <p>소총 한 자루로 정면에서 몰려오는 중세 대군을 막아내세요. 쓰러질 때까지 몇 명을 처치하느냐가 기록입니다.</p>
+      <p>소총 한 자루로 지평선에서 몰려오는 중세 대군을 막아내세요. 쓰러질 때까지 몇 명을 처치하느냐가 기록입니다.</p>
       <div class="act"><button class="go" id="start" disabled>불러오는 중</button><div id="best1" hidden>최고 기록<b></b></div></div>
+      <div class="seg" role="group" aria-label="그래픽"><span>그래픽</span><button data-q="low">낮음</button><button data-q="mid">중간</button><button data-q="high">높음</button></div>
       <ul class="keys pc">
         <li><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span>이동</li><li><kbd>Shift</kbd>달리기</li>
         <li><kbd>마우스</kbd>조준</li><li><kbd>좌클릭</kbd>사격</li>
-        <li><kbd>B</kbd>자동·반자동 전환</li><li><kbd>R</kbd>장전</li>
+        <li><kbd>우클릭</kbd>유탄 발사</li><li><kbd>B</kbd>자동·반자동 전환</li>
         <li><kbd>Space</kbd>회피</li><li><kbd>F</kbd>밀쳐내기</li>
         <li><kbd>Esc</kbd>일시정지</li><li><kbd>M</kbd>소리 켜기·끄기</li>
       </ul>
@@ -200,8 +200,8 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc);margin:0}
         <li class="w">왼쪽 드래그: 이동 (끝까지 밀면 달리기)</li>
         <li class="w">오른쪽 드래그: 조준</li>
         <li class="w">사격 버튼: 누른 채 끌면 쏘면서 조준</li>
+        <li class="w">폭탄 버튼: 조준한 곳으로 유탄 발사</li>
       </ul>
-      <p class="note">총알은 적을 뚫고 나갑니다. 가까운 무리는 자동, 방패 뒤와 먼 궁수는 반자동이 유리합니다.</p>
     </div>
   </section>
 
@@ -209,6 +209,7 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc);margin:0}
     <div class="in">
       <h2>일시정지</h2>
       <button class="go" id="resume">계속하기</button>
+      <div class="seg" role="group" aria-label="그래픽"><span>그래픽</span><button data-q="low">낮음</button><button data-q="mid">중간</button><button data-q="high">높음</button></div>
       <label for="sens">조준 감도<input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1"></label>
       <div class="act"><button class="sub" id="mute">소리 끄기</button><button class="sub" id="again2">처음부터 다시</button></div>
     </div>
