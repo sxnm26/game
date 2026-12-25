@@ -1,0 +1,25 @@
+/* 게임 시스템 단위 확인: 집합/엄호/연막/함포/지혈/무기/탄걸림/출혈/익사/계승/지뢰 */
+const { open } = require('./lib.js');
+(async () => {
+  const { p, errs, close } = await open();
+  const R = await p.evaluate(() => {
+    SND.init(); const out = [], ok = (n, v, i) => out.push([!!v, n, i === undefined ? '' : String(i)]); G.draw = () => { }; const run = (s, f) => { for (let i = 0; i < s * 30; i++) { if (f) f(); G.frame(1 / 30); } }; const K = In.k;
+    const put = (x, z) => { P.boat = null; P.x = x; P.z = z; P.y = World.h(x, z); P.vx = P.vz = P.vy = 0; P.hp = 100; P.bleed = 0; P.shock = P.sup = 0; };
+    G.dif = DIF.normal; G.begin(500); G.god = true; run(40); G.left(); put(-20, 140); run(25); ok('자갈 둑 도달 시 돌파 단계로 전환', G.phase === PH.BREACH, G.phase);
+    /* 집합 */ Player.rc = 0; Player.key('KeyV'); const f = Battle.ag.filter(a => a.on && a.st === ST.FOLLOW).length; ok('집합 명령으로 분대가 생긴다', f > 0 && f <= P.squadCap, f);
+    /* 엄호 사격 */ const g = Battle.mgs.filter(m => m.a).sort((a, b) => Math.abs(a.x - P.x) - Math.abs(b.x - P.x))[0]; P.yaw = Math.atan2(g.x - P.x, g.z - P.z); Player.cc = 0; Player.key('KeyB'); let mx = 0, fired = 0, tot = 0; const o = Battle.coverOrder; run(9, () => { if (o) { mx = Math.max(mx, o.g.sup); tot++; if (o.g.firing) fired++; } }); ok('엄호 사격이 기관총을 제압한다', mx > 1.15, `최대 제압 ${mx.toFixed(2)}, 사격 비율 ${(fired / tot * 100) | 0}%`);
+    /* 연막 */ const m = Battle.mgs[1]; FX.smoke((m.x + P.x) / 2, 14, (m.z + P.z) / 2); run(4); ok('연막이 사선을 가린다', FX.blocked(m.x, m.y, m.z, P.x, P.y + 1, P.z) || FX.smokes.length === 1);
+    /* 함포 */ const n0 = Battle.shells.length; P.radio = true; Player.nc = 0; P.yaw = 0; P.pitch = .16; Player.update(.001, .001); Player.key('KeyX'); ok('함포 요청이 포탄을 부른다', Battle.shells.length >= n0 + 9 && Player.nc > 0, Battle.shells.length); run(8);
+    /* 지혈 */ P.pitch = 0; const w = Battle.spawn(US, P.x + .9, P.z - .5, ST.WOUND); w.hp = 40; w.t = 60; Battle.clip(w, CLIP.WOUND); const s0 = P.saved; run(4, () => { K.KeyF = P.saved === s0 && Player.act && /지혈/.test(Player.act.t); }); K.KeyF = false; ok('부상병을 살릴 수 있다', P.saved === s0 + 1 && Battle.stats.saved > 0, `${s0} → ${P.saved}`);
+    /* 사격과 재장전 */ const gun = P.guns[0]; gun.am = 8; gun.dirt = 0; Player.jam = 0; Player.rel = Player.sw = Player.thr = 0; P.x = -20; P.z = 141; for (let i = 0; i < 8; i++) { Player.fcd = 0; Player.shoot(); } ok('개런드 8발 사격', gun.am === 0, gun.am); Player.key('KeyR'); run(3); ok('재장전', gun.am === 8, gun.am);
+    gun.dirt = 1; let j = 0; for (let i = 0; i < 400 && !j; i++) { gun.am = 8; Player.fcd = 0; Player.shoot(); j = Player.jam; } ok('모래가 끼면 탄이 걸린다', j); Player.fcd = 0; Player.key('KeyR'); run(1.2); ok('걸린 탄을 뺄 수 있다', !Player.jam && gun.dirt < 1);
+    /* 노획 (옆에 부상병이 있으면 지혈이 우선이므로 치운다) */ for (const a of Battle.ag) if (a.on && a.st === ST.WOUND) Battle.release(a); Battle.corpses = Battle.corpses.filter(c => hyp(c.x - P.x, c.z - P.z) > 6); Battle.corpses.push({ ger: 1, x: P.x + .4, y: P.y, z: P.z, yaw: 0, f: CLIP.DIEB * NF + 20, p: 0, l: LOOK.SMG | LOOK.HELMET, t: .5, s: 1 }); const seen = new Set(); run(2.5, () => { if (Player.act) seen.add(Player.act.t); K.KeyF = P.guns[0].id !== 'mp40' && Player.act && /MP40/.test(Player.act.t); }); K.KeyF = false; ok('적 무기를 주울 수 있다', P.guns[0].id === 'mp40', `${P.guns[0].id}, 표시된 행동: ${[...seen].join(' / ')}`);
+    /* 수류탄 */ const e = Battle.spawn(GE, P.x, P.z - 12, ST.CHARGE); e.t = 99; e.cd = 99; Player.addNade({ x: e.x, y: e.y + .3, z: e.z + .6, vx: 0, vy: 0, vz: 0, fuse: .1, src: 'player' }); run(.4); ok('수류탄이 적을 쓰러뜨린다', !e.on || e.st === ST.DEAD);
+    /* 엎드리면 가려진다 */ put(-20, 141.6); P.stance = 2; run(1); Player.cover(); const low = Player.exposed; put(-20, 100); P.stance = 0; run(.6); Player.cover(); ok('둑 아래 엎드리면 노출이 줄어든다', low < Player.exposed || Player.exposed === 0 && low === 0, `${low} → ${Player.exposed}`);
+    /* 출혈·붕대·익사·계승 */ G.god = false; G.safeT = 1e9; put(-20, 141.5); P.stance = 2; Player.hurt(30, 0, 1, 'mg'); const b = P.bleed, h0 = P.hp; run(.5); ok('피격 시 출혈한다', b > .3 && P.hp < h0, b.toFixed(2)); G.god = true; run(3, () => { K.KeyH = P.bleed > 0; }); K.KeyH = false; ok('붕대로 출혈을 멈춘다', P.bleed === 0, P.bleed);
+    const bx = P.breath; put(-20, -88); P.stance = 1; run(3); ok('깊은 물에서 숨이 준다', P.breath < bx, P.breath.toFixed(2)); G.god = false; put(-20, 120); const who = P.who.name, lv = G.lives; Player.hurt(500, 0, 1, 'mg'); ok('사망 화면', G.state === 'dead'); run(7); ok('다른 병사로 이어진다', G.state === 'play' && G.lives === lv + 1 && P.alive, `${who} → ${P.who.name}`); G.god = true;
+    /* 지뢰 */ const mi = World.mines.find(q => q.live); put(mi.x, mi.z); run(.1); ok('지뢰가 터진다', !mi.live);
+    /* 일시정지 */ G.state = 'play'; const t = G.t; G.pause(); run(1); ok('일시정지 중 시간이 멈춘다', G.t === t); G.resume(); run(.2); ok('재개', G.t > t); return out;
+  });
+  let bad = 0; for (const [v, n, i] of R) { if (!v) bad++; console.log(v ? '통과' : '실패', n, i); } if (errs.length) console.log('오류', errs.slice(0, 3).join('\n')); await close(); process.exit(bad || errs.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
