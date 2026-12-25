@@ -2,7 +2,7 @@
 
 오마하 해변 상륙을 한 미국 병사의 눈으로 겪는 1인칭 전투 게임. 설치나 빌드 없이 정적 파일로 동작한다.
 
-- 실행: `python3 -m http.server` 후 `/normandy/` 접속. `index.html`을 직접 열어도 된다.
+- 실행: `python3 -m http.server` 후 `/` 접속. `index.html`을 직접 열어도 된다.
 - 테스트: `node tests/systems.js`(시스템별), `node tests/playthrough.js 500 god`(상륙부터 엔딩까지 봇 통과)
 
 | 파일 | 역할 |
