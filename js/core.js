@@ -35,26 +35,31 @@ const fbm2 = (x, y) => noise2(x, y) * .5 + noise2(x * 2.1 + 7, y * 2.1 + 3) * .3
 
 /* 여러 도형을 하나의 지오메트리로 합친다 (정점색 + 선택 속성) */
 class GB {
-  constructor(extra = []) { this.p = []; this.n = []; this.c = []; this.i = []; this.extra = extra; this.x = {}; for (const e of extra) this.x[e] = []; }
+  constructor(extra = []) { this.p = []; this.n = []; this.c = []; this.i = []; this.extra = extra = ['mt', ...extra]; this.x = {}; for (const e of extra) this.x[e] = []; this.d = {}; }
+  /* 이후 추가하는 부품의 기본값 (재질 등) */
+  set(d) { this.d = d; return this; }
   add(geo, o = {}) {
-    const m = o.m || new THREE.Matrix4().compose(
+    o = { mt: 6, ...this.d, ...o }; let m = o.m || new THREE.Matrix4().compose(
       new THREE.Vector3(...(o.at || [0, 0, 0])),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.rot || [0, 0, 0]), o.order || 'XYZ')),
       new THREE.Vector3(...(o.s || [1, 1, 1])));
+    if (o.pm) m = o.pm.clone().multiply(m);
     const nm = new THREE.Matrix3().getNormalMatrix(m), base = this.p.length / 3;
     const P = geo.attributes.position, N = geo.attributes.normal, v = new THREE.Vector3(), col = new THREE.Color(o.c ?? 0xffffff);
     for (let k = 0; k < P.count; k++) {
-      v.fromBufferAttribute(P, k); const ly = v.y; v.applyMatrix4(m); this.p.push(v.x, v.y, v.z);
-      const s = 1 + (hash2(Math.round(v.x * 97), Math.round(v.y * 97 + v.z * 57)) - .5) * (o.vary ?? .12);
+      v.fromBufferAttribute(P, k); v.applyMatrix4(m); this.p.push(v.x, v.y, v.z);
+      const s = 1 + (hash2(Math.round(v.x * 97), Math.round(v.y * 97 + v.z * 57)) - .5) * (o.vary ?? .05);
       this.c.push(col.r * s, col.g * s, col.b * s);
       v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z);
-      for (const e of this.extra) this.x[e].push(o[e] ?? 0);
+      if (o.wf) o.wf(this.x, this.p.length / 3 - 1, this.p); for (const e of this.extra) { const q = this.x[e]; if (q.length < this.p.length / 3) q.push(o[e] ?? 0); }
     }
     if (geo.index) for (let k = 0; k < geo.index.count; k++) this.i.push(base + geo.index.getX(k));
     else for (let k = 0; k < P.count; k++) this.i.push(base + k);
     return this;
   }
   box(w, h, d, o) { return this.add(new THREE.BoxGeometry(w, h, d), o); }
+  rbox(w, h, d, r, o) { return this.add(rboxG(w, h, d, r), o); }
+  slab(pts, w, bev, o, seg) { return this.add(slabG(pts, w, bev, seg), o); }
   cyl(r1, r2, h, seg, o) { return this.add(new THREE.CylinderGeometry(r1, r2, h, seg), o); }
   sph(r, a, b, o) { return this.add(new THREE.SphereGeometry(r, a, b), o); }
   lathe(pts, seg, o) { return this.add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg), o); }

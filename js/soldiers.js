@@ -1,5 +1,5 @@
 'use strict';
-/* 병사 모델 + 동작을 텍스처에 구워 GPU에서 수천 명을 한 번에 그린다 */
+/* 병사 모델 + 동작. 옷·얼굴·손은 거리 함수로 빚은 곡면이고, 동작은 텍스처에 구워 GPU에서 수천 명을 한 번에 그린다 */
 const BONES = { HIP: 0, CHEST: 1, HEAD: 2, UAL: 3, FAL: 4, UAR: 5, FAR: 6, THL: 7, SHL: 8, THR: 9, SHR: 10, WPN: 11 }, NB = 12, NF = 24;
 const CLIP = {}; ['KNEEL', 'RUN', 'CROUCH', 'PRONE', 'CRAWL', 'STAND', 'WADE', 'BOAT', 'DIEF', 'DIEB', 'DIES', 'WOUND', 'COWER', 'THROW', 'GUNNER', 'HEAL', 'CHARGE'].forEach((n, i) => CLIP[n] = i);
 const CLIP_N = 17, ONESHOT = new Set([CLIP.DIEF, CLIP.DIEB, CLIP.DIES, CLIP.THROW]);
@@ -8,58 +8,79 @@ const CLIP_H = [1.2, 1.7, 1.3, .5, .5, 1.75, 1.7, 1.6, .4, .4, .4, .45, .9, 1.7,
 const LOOK = { RIFLE: 1, SMG: 2, BAR: 4, MEDIC: 8, HELMET: 16, RADIO: 32, BANGA: 64, PACK: 128, NOWPN: 0 };
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-function buildFar(ger) { // 100m 밖: 실루엣만 남긴 초경량 모델
-  const g = new GB(['bone', 'part']), B = BONES, coat = ger ? 0x545a50 : 0x66624a, pant = ger ? 0x474d47 : 0x5f5640;
-  g.cyl(.2, .16, .62, 5, { at: [0, .16, 0], s: [1, 1, .72], c: coat, bone: B.CHEST }); g.box(.29, .36, .15, { at: [0, .24, -.18], c: ger ? 0x3a3a30 : 0x6d684a, bone: B.CHEST, part: 8 });
-  g.sph(.13, 5, 3, { at: [0, .15, 0], s: [1, 1.15, 1.1], c: ger ? 0x4a4c42 : 0x5a563c, bone: B.HEAD });
-  for (const [b, L, w, c] of [[3, .29, .1, coat], [4, .27, .085, coat], [5, .29, .1, coat], [6, .27, .085, coat], [7, .43, .15, pant], [8, .47, .12, pant], [9, .43, .15, pant], [10, .47, .12, pant]]) g.cyl(w * .6, w * .5, L, 3, { at: [0, -L / 2, 0], c, bone: b });
-  g.box(.05, .07, 1.05, { at: [0, 0, .2], c: 0x2e241c, bone: B.WPN }); return g;
+/* 기준 자세(팔을 조금 벌리고 선 자세): 모형은 전부 이 공간에서 만들고, 관절 두 개까지 섞어 구부린다 */
+const ARM = [Math.sin(.5), -Math.cos(.5), 0], LEG = (() => { const l = Math.hypot(.03, 1); return [.03 / l, -1 / l, 0]; })();
+const J = { sh: [.185, 1.41, 0], hip: [.095, .89, 0] }; J.el = J.sh.map((v, k) => v + ARM[k] * .29); J.wr = J.el.map((v, k) => v + ARM[k] * .27); J.kn = J.hip.map((v, k) => v + LEG[k] * .43); J.an = J.kn.map((v, k) => v + LEG[k] * .42);
+const BIND = (() => {
+  const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), B = [T(0, .93, 0), T(0, 1.01, 0), T(0, 1.53, .01)], fr = (o, d, sx, f) => { const y = V3(-d[0] * sx, -d[1], 0), x = new THREE.Vector3().crossVectors(y, f).normalize(), z = new THREE.Vector3().crossVectors(x, y); return new THREE.Matrix4().makeBasis(x, y, z).setPosition(o[0] * sx, o[1], o[2]); };
+  for (const s of [1, -1]) B.push(fr(J.sh, ARM, s, V3(0, 0, -1)), fr(J.el, ARM, s, V3(0, 0, -1))); for (const s of [1, -1]) B.push(fr(J.hip, LEG, s, V3(0, 0, 1)), fr(J.kn, LEG, s, V3(0, 0, 1))); B.push(new THREE.Matrix4()); return B;
+})(), BINV = BIND.map(m => m.clone().invert());
+/* 관절 가중치 */
+const WT = {
+  arm(x, i, p) { const X = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], s = X > 0 ? 0 : 2, ax = Math.abs(X), t = (ax - J.sh[0]) * ARM[0] + (y - J.sh[1]) * ARM[1], q = Math.hypot(ax - J.sh[0] - ARM[0] * t, y - J.sh[1] - ARM[1] * t, z), on = sstep(-.075, .085, t) * sstep(.125, .07, q) * (ax > .1 ? 1 : 0); if (on > .001) { const e = sstep(.29 - .055, .29 + .055, t); if (e > 0) { x.b1.push(3 + s); x.b2.push(4 + s); x.bw.push(e); } else { x.b1.push(1); x.b2.push(3 + s); x.bw.push(on); } } else { x.b1.push(0); x.b2.push(1); x.bw.push(sstep(.93, 1.09, y)); } },
+  leg(x, i, p) { const X = p[i * 3], y = p[i * 3 + 1], s = X > 0 ? 0 : 2, ax = Math.abs(X), t = (ax - J.hip[0]) * LEG[0] + (y - J.hip[1]) * LEG[1], h = sstep(-.075, .1, t) * (t < .17 ? sstep(0, .045, ax) : 1), k = sstep(.43 - .065, .43 + .065, t); if (k > 0) { x.b1.push(7 + s); x.b2.push(8 + s); x.bw.push(k); } else { x.b1.push(0); x.b2.push(7 + s); x.bw.push(h); } },
+  shin(x, i, p) { x.b1.push(p[i * 3] > 0 ? 8 : 10); x.b2.push(0); x.bw.push(0); }, hand(x, i, p) { x.b1.push(p[i * 3] > 0 ? 4 : 6); x.b2.push(0); x.bw.push(0); },
+  head(x, i, p) { x.b1.push(1); x.b2.push(2); x.bw.push(sstep(1.49, 1.555, p[i * 3 + 1])); },
+};
+class SGB extends GB {
+  constructor() { super(['b1', 'b2', 'bw', 'part']); }
+  add(geo, o = {}) { o = { ...this.d, ...o }; if (o.bone !== undefined) o = { ...o, pm: o.lm ? BIND[o.bone].clone().multiply(o.lm) : BIND[o.bone], b1: o.bone }; return super.add(geo, o); }
+}
+function cloth(ger, st) { // 옷과 살의 거리 함수를 곡면으로
+  const C = SD.cap, E = SD.ell, mn = SD.smin, mx = SD.smax, wr2 = J.wr.map((v, k) => v - ARM[k] * .055), kn = J.kn, an = J.an, G = {};
+  const jac = (x, y, z) => {
+    const ax = Math.abs(x); let t = E(x, y, z, [0, 1.29, -.004], [.176, .2, .118]); t = mn(t, E(x, y, z, [0, 1.11, .002], [.16, .17, .118]), .08); t = mn(t, C(ax, y, z, [0, 1.435, -.014], [.165, 1.405, -.004], .066, .064), .07);
+    const u = clamp((1.08 - y) / .22, 0, 1), rx = .158 + (ger ? .045 : .032) * u, rz = .116 + .03 * u + Math.sin(Math.atan2(x, z) * 7) * .006 * u; let s = (Math.hypot(x / rx, z / rz) - 1) * rz; s = mx(s, y - 1.12, .03); s = mx(s, (ger ? .775 : .845) - y, .012); t = mn(t, s, .05); t += Math.sin(y * 62 + Math.sin(x * 21) * 1.6) * .0035 * sstep(.13, .03, Math.abs(y - 1.1));
+    if (ax > .1) { const k = (ax - J.sh[0]) * ARM[0] + (y - J.sh[1]) * ARM[1], an = Math.atan2(z, (ax - J.sh[0]) * -ARM[1] + (y - J.sh[1]) * ARM[0]); let a = mn(C(ax, y, z, J.sh, J.el, .070, .058), C(ax, y, z, J.el, wr2, .058, .047), .015); a += Math.sin(k * 95 + an * 1.7) * .0042 * sstep(.13, .02, Math.abs(k - .29)) + Math.sin(k * 60 + an * 2.6) * .0028; t = mn(t, a, .05); }
+    const c = Math.hypot(Math.hypot(x * .95, z + .012) - .066, y - 1.478 - z * .1) - .0175; return Math.min(t, c); };
+  G.jacket = SD.mesh(jac, [-.55, .74, -.2], [.55, 1.55, .2], st);
+  const tr = (x, y, z) => { const ax = Math.abs(x); let t = E(x, y, z, [0, .905, -.012], [.156, .125, .122]), l = C(ax, y, z, [.092, .87, -.004], [kn[0], kn[1], .008], .1, .073); l = mn(l, C(ax, y, z, [kn[0], kn[1], .008], [an[0] - .004, ger ? .33 : .225, -.012], .074, ger ? .062 : .066), .02); const a = Math.atan2(ax - .1, z); l += Math.sin(y * 74 + a * 1.4) * .0048 * sstep(.13, .02, Math.abs(y - .47)) + Math.sin(y * 45 + a * 2.2) * .0032 + (ger ? 0 : Math.sin(a * 6) * .004 * sstep(.33, .24, y)); return mn(t, l, .045); };
+  G.pants = SD.mesh(tr, [-.23, .13, -.17], [.23, 1.06, .17], st);
+  const shin = (x, y, z) => { const ax = Math.abs(x); let l = C(ax, y, z, [an[0] - .006, ger ? .37 : .29, -.006], [an[0], .06, -.014], ger ? .070 : .0665, .05); l += ger ? Math.sin(y * 90 + ax * 30) * .003 * sstep(.22, .1, y) : Math.sin(y * 60) * .001; return mx(l, y - (ger ? .4 : .275), .008); }, foot = (x, y, z) => { const ax = Math.abs(x); let f = C(ax, y, z, [an[0], .022, -.045], [an[0] + .012, .008, .118], .045, .042); f = mn(f, C(ax, y, z, [an[0], .11, -.014], [an[0], .03, -.01], .049, .05), .03); return mx(f, -.028 - y, .01); };
+  if (ger) G.boots = SD.mesh((x, y, z) => mn(shin(x, y, z), foot(x, y, z), .03), [-.2, -.06, -.12], [.2, .45, .19], st * .92); else { G.legs = SD.mesh(shin, [-.2, .02, -.1], [.2, .32, .1], st); G.boots = SD.mesh(foot, [-.2, -.06, -.12], [.2, .19, .19], st * .9); }
+  const hy = 1.53, hz = .01, hd = (x, y, z) => { y -= hy; z -= hz; const ax = Math.abs(x); let d = E(x, y, z, [0, .137, -.01], [.076, .105, .096]); d = mn(d, E(x, y, z, [0, .066, .026], [.054, .056, .062]), .035); d = mn(d, E(x, y, z, [0, .032, .066], [.024, .019, .022]), .02); d = mn(d, C(ax, y, z, [.0, .127, .087], [.042, .129, .07], .0115, .010), .012); d = mn(d, C(ax, y, z, [.044, .092, .062], [.03, .088, .078], .012, .010), .014); d = mx(d, -(Math.hypot(ax - .031, (y - .112) * 1.25, z - .100) - .0165), .012); d = mn(d, C(ax, y, z, [.0, .12, .089], [0, .083, .106], .0078, .0118), .009); d = mn(d, C(ax, y, z, [.0, .082, .1], [.011, .080, .092], .008, .0068), .006); d = mn(d, C(ax, y, z, [0, .052, .0835], [.016, .053, .077], .0062, .004), .006); d = mn(d, E(ax, y, z, [.078, .1, -.008], [.011, .031, .019]), .006); return mn(d, C(x, y, z, [0, -.075, -.03], [0, .035, -.012], .062, .054), .025); };
+  G.head = SD.mesh(hd, [-.11, 1.43, -.13], [.11, 1.79, .15], Math.max(.0115, st * .52));
+  const w = J.wr, H = (x, y, z) => { const ax = Math.abs(x), t = (ax - w[0]) * ARM[0] + (y - w[1]) * ARM[1], u = (ax - w[0]) * -ARM[1] + (y - w[1]) * ARM[0]; let d = C(u, t, z, [0, -.09, 0], [0, -.03, 0], .031, .03); d = mn(d, SD.box(u, t, z, [0, .012, 0], [.021, .042, .037], .015), .025); for (let i = 0; i < 4; i++) { const q = -.028 + i * .0185; d = mn(d, C(u, t, z, [.004, .045, q], [-.012, .068, q], .0105, .0095), .006); d = mn(d, C(u, t, z, [-.012, .068, q], [-.034, .048, q], .0095, .0085), .006); } return mn(d, C(u, t, z, [-.006, -.004, -.036], [-.03, .03, -.04], .013, .0095), .012); };
+  G.hands = SD.mesh(H, [w[0] - .16, w[1] - .12, -.075], [w[0] + .12, w[1] + .13, .075], Math.max(.011, st * .5)); return G;
+}
+const mirror = g => { const m = g.clone(), P = m.attributes.position, N = m.attributes.normal, I = m.index; for (let k = 0; k < P.count; k++) { P.setX(k, -P.getX(k)); N.setX(k, -N.getX(k)); } for (let k = 0; k < I.count; k += 3) { const t = I.getX(k); I.setX(k, I.getX(k + 1)); I.setX(k + 1, t); } return m; };
+function helmetG(ger, nu, nv) { // u: 둘레(0 = 뒤), v: 테두리 → 꼭대기
+  return surfG((u, v) => { const a = u * TAU, sx = -Math.sin(a), cz = -Math.cos(a), f = Math.max(0, cz), side = 1 - sstep(.25, .72, cz), t = Math.max(0, (v - .12) / .88) * Math.PI / 2, c = Math.pow(Math.cos(t), .82), lip = v < .12 ? 1 - v / .12 : 0;
+    if (ger) { const sk = sstep(.45, .0, v) * side, R = .1335 * c + sk * .017 + lip * (.004 + f * f * .024), y = lerp(.122 - side * .058, .272, Math.pow(Math.sin(t), .92)) - lip * (.012 + f * .004); return [sx * R * .96, y, cz * R * 1.12 - .006]; }
+    const R = .1375 * c + lip * (.005 + f * f * f * .020), y = lerp(.126 - side * .016, .279, Math.pow(Math.sin(t), .9)) - lip * (.009 + f * f * .005); return [sx * R * .965, y, cz * R * 1.11 - .006]; }, nu, nv).scale(.945, .945, .965).translate(0, .027, 0);
+}
+const SOLG = {}; // 진영·정밀도별로 한 번만 만든다
+function buildFar(ger) { // 먼 거리: 실루엣만 남긴 초경량 모델
+  const g = new SGB(), B = BONES, coat = ger ? 0x6a7264 : 0x8a8260, pant = ger ? 0x5a605a : 0x74684a; g.set({ mt: MT.PLAIN });
+  g.cyl(.2, .165, .62, 6, { at: [0, .16, 0], s: [1, 1, .7], c: coat, bone: B.CHEST }); g.box(.29, .38, .16, { at: [0, .25, -.19], c: ger ? 0x4c4a3a : 0x8a8258, bone: B.CHEST, part: 8 });
+  g.sph(.13, 6, 4, { at: [0, .16, 0], s: [1, 1.1, 1.12], c: ger ? 0x4c534a : 0x545a3b, bone: B.HEAD }); g.sph(.075, 5, 3, { at: [0, .07, .03], c: 0xb98a6c, bone: B.HEAD });
+  for (const [b, L, w, c] of [[3, .3, .12, coat], [4, .29, .1, coat], [5, .3, .12, coat], [6, .29, .1, coat], [7, .45, .17, pant], [8, .49, .13, pant], [9, .45, .17, pant], [10, .49, .13, pant]]) g.cyl(w * .55, w * .46, L, 4, { at: [0, -L / 2, 0], c, bone: b });
+  g.box(.05, .07, 1.08, { at: [0, 0, .2], c: 0x3a2c20, bone: B.WPN }); return g;
 }
 function buildSoldier(ger, lod) {
-  if (lod === 2) return buildFar(ger);
-  const g = new GB(['bone', 'part']), B = BONES, hi = lod === 0, s8 = hi ? 9 : 5, s4 = hi ? 6 : 3;
-  const coat = ger ? 0x5d6459 : 0x6e6a4e, pant = ger ? 0x4f5650 : 0x665c44, web = ger ? 0x26231f : 0x86805f, skin = 0xb48c70, boot = ger ? 0x1d1a17 : 0x4a3424, metal = 0x2a2a2a, wood = 0x5a3820;
-  const lim = (bone, L, r1, r2, c, o = {}) => g.cyl(r1, r2, L, o.seg || (hi ? 8 : 5), { at: [o.x || 0, -L / 2, o.z || 0], s: [1, 1, o.fz || 1], c, bone, part: o.part || 0, vary: .14 });
-  /* 몸통 */
-  if (hi) {
-    g.lathe([[.001, -.12], [.15, -.12], [.168, -.03], [.155, .09], [.001, .1]], 10, { s: [1, 1, .74], c: pant, bone: B.HIP });
-    g.lathe([[.001, -.06], [.158, -.05], [.172, .1], [.196, .28], [.17, .41], [.075, .47], [.001, .48]], 11, { s: [1, 1, .68], c: coat, bone: B.CHEST });
-    g.cyl(.056, .064, .1, 7, { at: [0, .49, .012], c: skin, bone: B.CHEST });
-    g.cyl(.171, .171, .055, 10, { at: [0, .0, 0], s: [1, 1, .77], c: web, bone: B.CHEST });
-    for (const x of [-.12, -.045, .045, .12]) g.box(.065, .09, .045, { at: [x, .005, .13 - Math.abs(x) * .3], c: web, bone: B.CHEST });
-    for (const x of [-.095, .095]) g.box(.035, .42, .02, { at: [x, .23, .128], rot: [-.06, 0, x * -.6], c: web, bone: B.CHEST });
-    if (!ger) g.box(.17, .15, .07, { at: [0, .27, .15], c: 0x7c7657, bone: B.CHEST });         // 방독면 주머니
-  } else { g.cyl(.17, .15, .2, 6, { s: [1, 1, .74], at: [0, -.02, 0], c: pant, bone: B.HIP }); g.cyl(.17, .165, .46, 6, { s: [1, 1, .72], at: [0, .2, 0], c: coat, bone: B.CHEST }); }
-  g.box(.3, .36, .14, { at: [0, .24, -.18], c: ger ? 0x3a3a30 : 0x777150, bone: B.CHEST, part: 8, vary: .2 });
-  if (hi) { g.cyl(.055, .055, .36, 7, { at: [0, .45, -.18], rot: [0, 0, Math.PI / 2], c: ger ? 0x4c4f42 : 0x5c5a3e, bone: B.CHEST, part: 8 }); g.box(.05, .44, .02, { at: [.05, .22, -.27], c: wood, bone: B.CHEST, part: 8 }); }
-  g.box(.32, .44, .19, { at: [0, .26, -.21], c: 0x3d4030, bone: B.CHEST, part: 6 }); if (hi) g.beam([.12, .4, -.2], [.16, 1.35, -.24], .008, .008, { c: 0x222, bone: B.CHEST, part: 6 });
-  /* 머리 + 철모 */
-  g.add(new THREE.SphereGeometry(.098, hi ? 10 : 6, hi ? 8 : 4), { s: [.88, 1.16, 1], at: [0, .1, .012], c: skin, bone: B.HEAD, vary: .06 });
-  if (hi) { g.box(.024, .035, .03, { at: [0, .092, .115], c: 0xa87e63, bone: B.HEAD }); for (const x of [-.034, .034]) g.box(.024, .01, .01, { at: [x, .117, .1], c: 0x221a16, bone: B.HEAD }); g.box(.045, .009, .01, { at: [0, .052, .103], c: 0x7a4a40, bone: B.HEAD }); }
-  g.add(new THREE.SphereGeometry(.101, hi ? 9 : 5, hi ? 5 : 3, 0, TAU, 0, 1.6), { s: [.92, 1.1, 1.05], at: [0, .104, -.01], rot: [-.75, 0, 0], c: 0x3a2a1c, bone: B.HEAD });
-  const hel = ger ? 0x4b5049 : 0x4d5038;
-  if (ger) { g.lathe([[.163, .072], [.139, .112], [.134, .165], [.112, .222], [.062, .255], [.001, .264]], hi ? 14 : 7, { s: [.95, 1, 1.1], c: hel, bone: B.HEAD, part: 5 }); }
-  else { g.lathe([[.158, .118], [.139, .134], [.137, .18], [.115, .235], [.064, .267], [.001, .276]], hi ? 14 : 7, { s: [.95, 1, 1.1], c: hel, bone: B.HEAD, part: 5 }); }
-  g.box(.075, .075, .012, { at: [0, .195, .141], rot: [-.16, 0, 0], c: 0xd8d4c8, bone: B.HEAD, part: 4 }); g.box(.055, .018, .016, { at: [0, .195, .143], rot: [-.16, 0, 0], c: 0xa02018, bone: B.HEAD, part: 4 }); g.box(.018, .055, .016, { at: [0, .195, .143], rot: [-.16, 0, 0], c: 0xa02018, bone: B.HEAD, part: 4 });
-  /* 팔다리 (관절 기준, -Y로 뻗음) */
-  for (const [u, f] of [[B.UAL, B.FAL], [B.UAR, B.FAR]]) {
-    lim(u, .29, .061, .05, coat); if (hi) g.sph(.066, 7, 5, { c: coat, bone: u }); lim(f, .22, .049, .038, coat); if (hi) g.sph(.049, 6, 4, { c: coat, bone: f });
-    g.box(.055, .1, .07, { at: [0, -.26, 0], c: skin, bone: f });
+  if (lod === 3) return buildFar(ger); const hi = lod === 0, md = lod < 2, st = [.025, .05, .078][lod], K = cloth(ger, st), g = new SGB(), B = BONES, CH = B.CHEST;
+  const coat = ger ? 0x66705f : 0x8d8562, pant = ger ? 0x5b625b : 0x75664a, web = ger ? 0x1f1b18 : 0xa0986c, skin = 0xc49072, rb = (w, h, d, r, o) => md ? g.rbox(w, h, d, r, o) : g.box(w, h, d, o);
+  g.set({ mt: MT.CLOTH }); g.add(K.jacket, { c: coat, wf: WT.arm }); g.add(K.pants, { c: pant, wf: WT.leg }); if (K.legs) g.add(K.legs, { c: 0xa49c74, wf: WT.shin }); g.add(K.boots, { c: ger ? 0x231d19 : 0x5b3b24, mt: MT.LEATHER, wf: WT.shin }); g.add(K.head, { c: skin, mt: MT.SKIN, wf: WT.head }); g.add(K.hands, { c: skin, mt: MT.SKIN, wf: WT.hand }); g.add(mirror(K.hands), { c: skin, mt: MT.SKIN, wf: WT.hand });
+  if (hi) g.add(SD.mesh((x, y, z) => { y -= 1.53; z -= .01; return SD.smax(SD.ell(x, y, z, [0, .137, -.012], [.0795, .109, .0995]), z - .045 - (y - .14) * .6, .01); }, [-.1, 1.56, -.13], [.1, 1.8, .11], .016), { c: 0x3b2a1b, mt: MT.CLOTH, wf: WT.head });
+  /* 철모 */
+  const hc = ger ? 0x4c544a : 0x565c3b, H = { bone: B.HEAD, part: 5, c: hc, mt: MT.LEATHER }; g.add(helmetG(ger, hi ? 28 : md ? 14 : 9, hi ? 11 : md ? 5 : 4), H); if (md) g.add(new THREE.CircleGeometry(.12, 14), { ...H, at: [0, .15, -.004], rot: [Math.PI / 2, 0, 0], c: 0x14120e, mt: MT.PLAIN }); if (hi) { g.add(new THREE.TorusGeometry(.1285, .003, 5, 30), { ...H, at: [0, ger ? .172 : .168, -.006], rot: [Math.PI / 2, 0, 0], s: [.98, 1.13, 1], c: ger ? 0x3d443c : 0x6b6a48 }); }
+  if (hi) for (const s of [-1, 1]) { g.beam([s * .084, .13, .012], [s * .05, .028, .062], .013, .0035, { ...H, mt: MT.LEATHER, c: ger ? 0x2b1d14 : 0x9b9067 }); g.beam([s * .05, .028, .062], [0, .013, .085], .013, .0035, { ...H, mt: MT.LEATHER, c: ger ? 0x2b1d14 : 0x9b9067 }); }
+  rb(.074, .074, .012, .003, { at: [0, .222, .135], rot: [-.22, 0, 0], c: 0xe2ddd0, bone: B.HEAD, part: 4 }); for (const q of [[.055, .018], [.018, .055]]) g.box(q[0], q[1], .016, { at: [0, .222, .136], rot: [-.22, 0, 0], c: 0xb02018, bone: B.HEAD, part: 4 }); g.cyl(.075, .073, .09, hi ? 14 : 7, { at: [0, -.14, 0], c: 0xe2ddd0, bone: B.UAL, part: 4 });
+  /* 군장 */
+  const bk = { bone: CH, part: 8 }; if (ger) { rb(.24, .2, .07, .02, { ...bk, at: [0, .3, -.155], c: 0x5b6052 }); g.cyl(.06, .06, .25, hi ? 14 : 7, { ...bk, at: [-.05, .08, -.165], rot: [0, 0, 1.2], c: 0x49513f, mt: MT.PAINT }); rb(.15, .17, .07, .025, { ...bk, at: [.12, .0, -.12], c: 0x6f7058 }); }
+  else { rb(.27, .33, .125, .035, { ...bk, at: [0, .245, -.18], c: 0x8f8759 }); if (md) { g.add(SD.mesh((x, y, z) => { const a = Math.abs(x), r = Math.min(C2(x, y, z), 9); return r; function C2() { const k = x < -.2 ? 1 : 0; return SD.smin(SD.cap(a, y, z, [0, .44, -.185], [.165, .33, -.18], .055, .05), SD.cap(a, y, z, [.165, .33, -.18], [.17, .12, -.17], .05, .048), .03); } }, [-.25, .04, -.26], [.25, .52, -.1], hi ? .02 : .034), { ...bk, c: 0x7b7a55 }); rb(.2, .13, .04, .012, { ...bk, at: [0, .33, -.255], c: 0x99905f }); g.beam([.075, .2, -.262], [.075, -.09, -.262], .024, .024, { ...bk, round: hi ? 10 : 5, mt: MT.WOOD, c: 0x8a6237 }); g.slab([[-.02, .2], [-.02, .33], [.02, .33], [.02, .2]], .13, .005, { ...bk, at: [.075, .0, -.268], c: 0x55593b, mt: MT.PAINT }, 1); } }
+  rb(.33, .46, .2, .03, { at: [0, .27, -.21], c: 0x59603f, bone: CH, part: 6, mt: MT.PAINT }); if (md) g.beam([.12, .5, -.2], [.17, 1.35, -.24], .006, .004, { round: 5, c: 0x1c1c1c, bone: CH, part: 6, mt: MT.PLAIN });
+  if (md) {
+    const n = hi ? 22 : 11, belt = [], r = 1.045; g.add(surfG((u, v) => { const a = u * TAU; return [Math.sin(a) * .172 * r, (v - .5) * .052, Math.cos(a) * .127 * r]; }, n, 1), { at: [0, .035, 0], bone: CH, c: web, mt: ger ? MT.LEATHER : MT.CLOTH });
+    for (const x of ger ? [-.115, -.07, .07, .115] : [-.145, -.1, -.055, .055, .1, .145]) { const a = Math.asin(clamp(x / .182, -1, 1)); rb(ger ? .04 : .041, ger ? .07 : .075, .038, .008, { at: [x, .03, Math.cos(a) * .142], rot: [0, a, 0], c: ger ? 0x2a221c : 0x958c5f, bone: CH, mt: ger ? MT.LEATHER : MT.CLOTH }); }
+    for (const s of [-1, 1]) { let p = null; for (let i = 0; i <= 8; i++) { const t = i / 8, a = t * Math.PI, q = [s * (.085 + Math.sin(a) * .025), .05 + Math.sin(a) * .405, t > .5 ? -.158 * Math.min(1, -Math.cos(a) * 1.7) : Math.cos(a) * .137 + .004]; if (p) g.beam(p, q, hi ? .032 : .034, .007, { c: web, bone: CH, mt: ger ? MT.LEATHER : MT.CLOTH }); p = q; } }
+    if (hi) { g.rbox(.05, .036, .012, .004, { at: [0, .035, .139], c: ger ? 0x8c8c86 : 0x6a5a30, mt: MT.GUN, bone: CH }); for (let k = 0; k < 6; k++) g.sph(.0065, 7, 5, { at: [0, .1 + k * .058, .124 - Math.abs(k - 2) * .0028], s: [1, 1, .5], c: ger ? 0x8d8f88 : 0x4e4a30, bone: CH, mt: MT.GUN }); for (const s of [-1, 1]) g.rbox(.085, .085, .014, .005, { at: [s * .083, .27, .112], rot: [-.1, s * .42, 0], c: coat, bone: CH }); if (!ger) { g.cyl(.018, .016, .21, 8, { at: [.178, -.05, -.02], rot: [0, 0, .1], c: 0x3c3a2a, bone: CH, mt: MT.LEATHER }); } else for (const s of [-1, 1]) g.rbox(.05, .022, .012, .004, { at: [s * .034, .462, .058], rot: [-.5, s * .5, 0], c: 0x26332a, bone: CH }); }
+    if (!ger) { g.add(SD.mesh((x, y, z) => SD.ell(x, y, z, [0, 0, 0], [.05, .075, .032]), [-.07, -.09, -.05], [.07, .09, .05], hi ? .018 : .03), { at: [-.15, -.045, -.07], rot: [0, .9, 0], c: 0x8b8356, bone: CH }); rb(.16, .15, .065, .02, { at: [.15, -.04, .02], rot: [0, 1.4, 0], c: 0x8c845a, bone: CH }); }
   }
-  g.cyl(.064, .062, .09, s8, { at: [0, -.14, 0], c: 0xd8d4c8, bone: B.UAL, part: 4 }); g.box(.02, .05, .03, { at: [.055, -.14, 0], c: 0xa02018, bone: B.UAL, part: 4 });
-  for (const [t, s] of [[B.THL, B.SHL], [B.THR, B.SHR]]) {
-    lim(t, .43, .092, .066, pant); if (hi) g.sph(.069, 7, 5, { c: pant, bone: s });
-    lim(s, .28, .066, .052, ger ? boot : pant); g.cyl(.054, .05, .17, hi ? 8 : 5, { at: [0, -.34, 0], c: ger ? boot : 0x9a9270, bone: s });
-    g.box(.092, .085, .27, { at: [0, -.445, .05], c: boot, bone: s });
-  }
-  /* 무기 (총구 +Z, 손잡이 원점) */
-  const W = (o) => ({ bone: B.WPN, ...o });
-  if (ger) { g.box(.045, .06, .62, W({ at: [0, -.01, .2], c: wood, part: 1 })); g.box(.042, .11, .3, W({ at: [0, -.05, -.22], rot: [-.16, 0, 0], c: wood, part: 1 })); g.cyl(.011, .012, .4, s4, W({ at: [0, .018, .65], rot: [Math.PI / 2, 0, 0], c: metal, part: 1 })); }
-  else { g.box(.046, .062, .6, W({ at: [0, -.012, .2], c: wood, part: 1 })); g.box(.042, .115, .3, W({ at: [0, -.055, -.22], rot: [-.18, 0, 0], c: wood, part: 1 })); g.cyl(.011, .012, .34, s4, W({ at: [0, .014, .62], rot: [Math.PI / 2, 0, 0], c: metal, part: 1 })); if (hi) g.box(.038, .03, .17, W({ at: [0, .03, .02], c: metal, part: 1 })); }
-  g.box(.045, .07, .3, W({ at: [0, 0, .06], c: metal, part: 2 })); g.box(.035, .22, .05, W({ at: [0, -.13, .12], c: metal, part: 2 })); g.cyl(.013, .013, .28, s4, W({ at: [0, .01, .34], rot: [Math.PI / 2, 0, 0], c: metal, part: 2 })); g.box(.035, .1, .24, W({ at: [0, -.05, -.18], rot: [-.2, 0, 0], c: ger ? metal : wood, part: 2 }));
-  g.box(.055, .08, .42, W({ at: [0, 0, .1], c: metal, part: 3 })); g.box(.035, .17, .07, W({ at: [0, -.11, .12], c: metal, part: 3 })); g.box(.045, .11, .32, W({ at: [0, -.05, -.24], rot: [-.14, 0, 0], c: wood, part: 3 })); g.cyl(.014, .014, .52, s4, W({ at: [0, .015, .56], rot: [Math.PI / 2, 0, 0], c: metal, part: 3 })); for (const s of [-1, 1]) g.beam([0, 0, .78], [s * .07, -.16, .9], .012, .012, W({ c: metal, part: 3 }));
-  g.cyl(.03, .03, 1.5, hi ? 8 : 5, W({ at: [0, .1, .25], rot: [Math.PI / 2, 0, 0], c: 0x54583a, part: 7 }));
-  return g;
+  /* 무기 */
+  const put = (id, part, dy, dz) => { const o = { bone: B.WPN, part, lm: new THREE.Matrix4().makeTranslation(0, dy, dz) }; const m = { rbox: (...a) => (g.rbox(...a.slice(0, 4), { ...o, ...a[4] }), m), cyl: (...a) => (g.cyl(...a.slice(0, 4), { ...o, ...a[4] }), m), set: () => m }; GUNS[id].f(g, m, o, false); };
+  if (md) { put(ger ? 'kar98' : 'garand', 1, .012, .05); put(ger ? 'mp40' : 'thompson', 2, .055, -.02); put('bar', 3, .06, -.01); } else { const W = o => ({ bone: B.WPN, mt: MT.PLAIN, ...o }); g.box(.045, .07, .75, W({ at: [0, -.02, .12], c: 0x55381f, part: 1 })); g.cyl(.011, .012, .4, 4, W({ at: [0, .014, .62], rot: rotZ, c: 0x222222, part: 1 })); g.box(.04, .07, .5, W({ at: [0, 0, .06], c: 0x252525, part: 2 })); g.box(.03, .2, .05, W({ at: [0, -.12, .12], c: 0x222222, part: 2 })); g.box(.05, .08, .7, W({ at: [0, 0, .0], c: 0x33291f, part: 3 })); g.cyl(.013, .013, .5, 4, W({ at: [0, .015, .6], rot: rotZ, c: 0x222222, part: 3 })); }
+  g.cyl(.03, .03, 1.5, hi ? 14 : 6, { bone: B.WPN, at: [0, .1, .25], rot: rotZ, c: 0x6b7048, part: 7, mt: MT.PAINT }); return g;
 }
 
 /* 동작 하나의 한 프레임: 골반/가슴/머리 회전 + 총 위치 + 발 위치 → 역운동학으로 팔다리 */
@@ -102,7 +123,7 @@ function poseMatrices(clip, u, out, off) {
   const g1 = P.hands && P.hands[0] ? V3(...P.hands[0]) : V3(...P.gl).applyMatrix4(M[11]), g2 = P.hands && P.hands[1] ? V3(...P.hands[1]) : V3(...P.gr).applyMatrix4(M[11]);
   limb(V3(.185, .4, 0).applyMatrix4(M[1]), g1, .29, .27, V3(...P.el), 3, 4); limb(V3(-.185, .4, 0).applyMatrix4(M[1]), g2, .29, .27, V3(...P.er), 5, 6);
   limb(V3(.095, -.04, 0).applyMatrix4(M[0]), V3(...P.fl), .43, .42, V3(...P.kl), 7, 8, P.fa[0]); limb(V3(-.095, -.04, 0).applyMatrix4(M[0]), V3(...P.fr), .43, .42, V3(...P.kr), 9, 10, P.fa[1]);
-  for (let b = 0; b < NB; b++) { const e = M[b].elements; for (let r = 0; r < 3; r++) { const k = off + (b * 3 + r) * 4; out[k] = e[r]; out[k + 1] = e[r + 4]; out[k + 2] = e[r + 8]; out[k + 3] = e[r + 12]; } }
+  for (let b = 0; b < NB; b++) { const e = M[b].multiply(BINV[b]).elements; for (let r = 0; r < 3; r++) { const k = off + (b * 3 + r) * 4; out[k] = e[r]; out[k + 1] = e[r + 4]; out[k + 2] = e[r + 8]; out[k + 3] = e[r + 12]; } }
 }
 function bakeClips() {
   const w = NB * 3, h = CLIP_N * NF, a = new Float32Array(w * h * 4);
@@ -112,41 +133,49 @@ function bakeClips() {
 /* 클립 + 시간 → 프레임 번호(실수). 루프 클립은 셰이더에서 끝→처음 보간 */
 const clipFrame = (c, t) => c * NF + (ONESHOT.has(c) ? Math.min(t / CLIP_DUR[c], 1) * (NF - 1.01) : (t / CLIP_DUR[c] % 1) * NF);
 
-const SKIN_GLSL = `
-attribute float bone,part; attribute vec4 iPos,iAnim,iMisc; uniform highp sampler2D uPose; varying vec3 vLoc; varying vec4 vInst;
-mat4 boneAt(float f){ int r=int(f),b=int(bone+.5)*3; return transpose(mat4(texelFetch(uPose,ivec2(b,r),0),texelFetch(uPose,ivec2(b+1,r),0),texelFetch(uPose,ivec2(b+2,r),0),vec4(0.,0.,0.,1.))); }
-mat4 skinM(){ float fr=fract(iAnim.x); mat4 m=boneAt(iAnim.x)*(1.-fr)+boneAt(iAnim.y)*fr; if(iAnim.w>.01) m=m*(1.-iAnim.w)+boneAt(iAnim.z)*iAnim.w; return m; }
+const SKIN_GLSL = (two) => `
+attribute float b1,b2,bw,part; attribute vec4 iPos,iAnim,iMisc; uniform highp sampler2D uPose; varying vec4 vInst;
+mat4 boneAt(float f,float n){ int r=int(f),b=int(n+.5)*3; return transpose(mat4(texelFetch(uPose,ivec2(b,r),0),texelFetch(uPose,ivec2(b+1,r),0),texelFetch(uPose,ivec2(b+2,r),0),vec4(0.,0.,0.,1.))); }
+mat4 boneMix(float n){ float fr=fract(iAnim.x); mat4 m=boneAt(iAnim.x,n)*(1.-fr)+boneAt(iAnim.y,n)*fr; if(iAnim.w>.01) m=m*(1.-iAnim.w)+boneAt(iAnim.z,n)*iAnim.w; return m; }
+mat4 skinM(){ ${two ? 'if(bw<.004) return boneMix(b1); if(bw>.996) return boneMix(b2); return boneMix(b1)*(1.-bw)+boneMix(b2)*bw;' : 'return boneMix(bw>.5?b2:b1);'} }
 mat3 rootM(){ float c=cos(iPos.w),s=sin(iPos.w),cp=cos(iMisc.x),sp=sin(iMisc.x); return mat3(c,0.,-s, 0.,1.,0., s,0.,c)*mat3(1.,0.,0., 0.,cp,sp, 0.,-sp,cp); }
-float shown(){ if(part<.5) return 1.; int k=int(part+.5)-1; return ((int(iMisc.y+.5)>>k)&1)==1?1.:0.; }`;
+float shown(){ if(part<.5) return 1.; int k=int(part+.5)-1; return ((int(iMisc.y+.5)>>k)&1)==1?1.:0.; }
+vec3 posed(mat4 S,mat3 R){ return R*((S*vec4(position,1.)).xyz*iMisc.w)*shown()+iPos.xyz; }`;
+const BODY_F = `
+ { float tn=fract(vInst.z), wet=floor(vInst.z)/8.; vec4 a=texture2D(uNoise,vO.xy*1.6+vO.z+tn), b=texture2D(uNoise,vO.xy*.45+tn*3.+vO.z*.3); bool sk=abs(vMt-9.)<.5, clo=abs(vMt-4.)<.5;
+   diffuseColor.rgb*=sk?vec3(.86+tn*.22):(.74+tn*.42)*mix(vec3(1.05,.98,.88),vec3(.94,1.,1.),fract(tn*7.3));
+   #ifdef FACE
+   vec3 h=vO-vec3(0.,1.53,.01); if(sk&&h.y>-.05&&h.z>.02){ vec2 e=vec2(abs(h.x)-.031,h.y-.1125); float d=length(e*vec2(1.,1.75)); vec3 c=diffuseColor.rgb; c=mix(c,vec3(.33,.16,.115),smoothstep(.022,.0,length((h.xy-vec2(0.,.051))*vec2(1.,2.9)))*.75); c*=1.-.32*smoothstep(.09,.05,h.y)*(.6+.5*a.g); c*=1.-.5*smoothstep(.030,.012,d); c=mix(c,vec3(.42,.40,.37),smoothstep(.0125,.0105,d)); c=mix(c,vec3(.03,.024,.02),smoothstep(.0062,.0048,length(e))); c=mix(c,vec3(.05,.03,.022),smoothstep(.0045,.002,abs(e.y-.0165-e.x*.12))*smoothstep(.024,.018,abs(e.x-.002))*.85); c*=mix(1.,.55,smoothstep(.115,.14,h.y)); diffuseColor.rgb=c; }
+   #endif
+   float mud=smoothstep(.42,.74,b.r+smoothstep(.75,.0,vO.y)*.24); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.092,.062)*(.6+.8*a.r),mud*(sk?.45:.62)); gR=mix(gR,.95,mud*.5); diffuseColor.rgb*=1.-min(wet,.5)*1.05; if(wet<.8) gR=mix(gR,.42,min(1.,wet*2.2)); if(wet>.8&&vInst.x<10.5){ float bl=smoothstep(.54,.68,b.g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.010,.007),bl*.62); gR=mix(gR,.32,bl); } }`;
 
 class Crowd {
-  constructor(scene, cap, shadow) {
-    this.pose = bakeClips(); this.sets = [];
-    for (const ger of [0, 1]) for (const lod of [0, 1, 2]) {
-      const geo = buildSoldier(!!ger, lod).build(true), n = lod === 0 ? 220 : lod === 1 ? Math.min(900, cap) : cap, mk = k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); return a; };
-      const S = { pos: mk('iPos'), anim: mk('iAnim'), misc: mk('iMisc'), n: 0, max: n, geo };
-      const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), U = s => { s.uniforms.uPose = { value: this.pose }; s.uniforms.uNoise = { value: NOISE }; };
-      const inj = '#include <begin_vertex>\nmat4 SM=skinM(); mat3 RM=rootM(); transformed=RM*((SM*vec4(position,1.)).xyz*iMisc.w)*shown()+iPos.xyz; vLoc=position+bone*.7; vInst=vec4(bone,iMisc.yzw);';
+  constructor(scene, cap, Q) {
+    this.pose = bakeClips(); this.sets = []; this.Q = Q; const big = Q.lod > 9;
+    for (const ger of [0, 1]) for (const lod of [0, 1, 2, 3]) {
+      const geo = buildSoldier(!!ger, lod).build(true), n = [big ? 110 : 60, 320, Math.min(900, cap), cap][lod], mk = k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); return a; };
+      const S = { pos: mk('iPos'), anim: mk('iAnim'), misc: mk('iMisc'), n: 0, max: n, geo }, two = lod < 2, fine = lod < 2;
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), G2 = SKIN_GLSL(two);
       mat.onBeforeCompile = s => {
-        U(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SKIN_GLSL).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=rootM()*(mat3(skinM())*normal);').replace('#include <begin_vertex>', inj);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec4 vInst; uniform sampler2D uNoise;').replace('#include <color_fragment>', `#include <color_fragment>
-         { float tn=fract(vInst.z), wet=floor(vInst.z)/8.; vec4 a=texture2D(uNoise,vLoc.xy*1.6+vLoc.z+tn), b=texture2D(uNoise,vLoc.xy*.45+tn*3.);
-           diffuseColor.rgb*=(.72+tn*.38)*(.72+.56*a.g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.165,.115)*(.7+.6*a.r),smoothstep(.45,.75,b.r)*.5); diffuseColor.rgb*=1.-min(wet,.5); if(wet>.8&&vInst.x<10.5) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.007,.006),smoothstep(.52,.68,b.g)*.85); }`);
-      };
-      const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; scene.add(m); S.mesh = m;
-      if (shadow && lod === 0) { m.castShadow = true; const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = s => { U(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SKIN_GLSL).replace('#include <begin_vertex>', inj); }; m.customDepthMaterial = d; }
+        s.uniforms.uPose = { value: this.pose }; s.uniforms.uNoise = { value: NOISE }; s.uniforms.uMat = U_MAT;
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + MAT_V + G2).replace('#include <beginnormal_vertex>', 'mat4 SM=skinM(); mat3 RM=rootM(); vec3 objectNormal=RM*(mat3(SM)*normal);').replace('#include <begin_vertex>', 'vec3 transformed=posed(SM,RM); vO=position; vON=normal; vMt=mt; vSd=fract(iMisc.z); vWo=transformed; vInst=vec4(b1,iMisc.yzw);');
+        s.fragmentShader = (lod === 0 ? '#define FACE\n' : '') + s.fragmentShader.replace('#include <common>', '#include <common>' + MAT_F + ' varying vec4 vInst; uniform sampler2D uNoise;').replace('#include <color_fragment>', '#include <color_fragment>\n' + (fine ? 'surf(diffuseColor.rgb,vMt,vO,vON);' : 'gR=.88; gM=0.; gB=gX=gY=vec2(0.);') + BODY_F)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gR,.08,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (fine ? '\nnormal=bumpN(normal,gB,gX,gY);' : ''));
+      }; mat.customProgramCacheKey = () => 'crowd' + lod;
+      const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = lod < 3; scene.add(m); S.mesh = m;
+      if (Q.shadow && lod < 2) { m.castShadow = true; const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = s => { s.uniforms.uPose = { value: this.pose }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SKIN_GLSL(false)).replace('#include <begin_vertex>', 'vec3 transformed=posed(skinM(),rootM()); vInst=iMisc;'); }; d.customProgramCacheKey = () => 'crowdD'; m.customDepthMaterial = d; }
       this.sets.push(S);
     }
-    /* 발밑 그림자 */
+    /* 발밑 그늘 */
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); this.sh = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.sh.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iS', this.sh);
-    this.shM = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'attribute vec4 iS; varying vec2 q; varying float d; void main(){ q=position.xz; vec3 w=iS.xyz+position*iS.w; vec4 v=viewMatrix*vec4(w,1.); d=-v.z; gl_Position=projectionMatrix*v; }', fragmentShader: 'varying vec2 q; varying float d; void main(){ float r=dot(q,q); gl_FragColor=vec4(.03,.03,.025,.5*(1.-smoothstep(.1,1.,r))*exp(-d*.012)); }' }));
+    this.shM = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'attribute vec4 iS; varying vec2 q; varying float d; void main(){ q=position.xz; vec3 w=iS.xyz+position*iS.w; vec4 v=viewMatrix*vec4(w,1.); d=-v.z; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 q; varying float d; void main(){ float r=dot(q,q); gl_FragColor=vec4(.03,.03,.025,${Q.shadow ? '.4' : '.55'}*(1.-smoothstep(.05,1.,r))*exp(-d*.012)); }` }));
     this.shM.frustumCulled = false; this.shM.renderOrder = 2; scene.add(this.shM); this.cap = cap; this.shGeo = g;
   }
-  begin(cam, lodDist) { for (const s of this.sets) s.n = 0; this.ns = 0; this.cx = cam.position.x; this.cy = cam.position.y; this.cz = cam.position.z; const e = cam.matrixWorld.elements; this.fx = -e[8]; this.fy = -e[9]; this.fz = -e[10]; this.ld = lodDist * lodDist; this.cosLim = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .12)); }
+  begin(cam, D) { for (const s of this.sets) s.n = 0; this.ns = 0; this.cx = cam.position.x; this.cy = cam.position.y; this.cz = cam.position.z; const e = cam.matrixWorld.elements; this.fx = -e[8]; this.fy = -e[9]; this.fz = -e[10]; const z = Math.pow(Math.tan(34 * Math.PI / 180) / Math.tan(cam.fov * Math.PI / 360), 2); this.l0 = D * D * z; this.l1 = this.l0 * 16; this.l2 = this.l0 * 170; if (P.boat) { this.l0 *= .16; this.l1 *= .22; this.l2 *= .4; } /* 배 안은 빽빽하므로 바로 앞사람만 최고 품질 */ this.cosLim = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .12)); }
   put(ger, x, y, z, yaw, f, pf, bl, pitch, look, tint, scale, ground) {
     const dx = x - this.cx, dy = y + .8 - this.cy, dz = z - this.cz, d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 > 36) { const c = (dx * this.fx + dy * this.fy + dz * this.fz) / Math.sqrt(d2); if (c < this.cosLim) return; }
-    let l = d2 < this.ld ? 0 : d2 < this.ld * 11 ? 1 : 2, S = this.sets[ger * 3 + l]; while (S.n >= S.max) { if (++l > 2) return; S = this.sets[ger * 3 + l]; }
+    if (d2 > 64) { const c = (dx * this.fx + dy * this.fy + dz * this.fz) / Math.sqrt(d2); if (c < this.cosLim && !(d2 < 900 && c > this.cosLim - .5)) return; }
+    let l = d2 < this.l0 ? 0 : d2 < this.l1 ? 1 : d2 < this.l2 ? 2 : 3, S = this.sets[ger * 4 + l]; while (S.n >= S.max) { if (++l > 3) return; S = this.sets[ger * 4 + l]; }
     const k = S.n++ * 4, P = S.pos.array, A = S.anim.array, M = S.misc.array, cl = Math.floor(f / NF), nf = Math.floor(f) + 1;
     P[k] = x; P[k + 1] = y; P[k + 2] = z; P[k + 3] = yaw; A[k] = f; A[k + 1] = nf >= (cl + 1) * NF ? (ONESHOT.has(cl) ? nf - 1 : cl * NF) : nf; A[k + 2] = pf; A[k + 3] = bl; M[k] = pitch; M[k + 1] = look; M[k + 2] = tint; M[k + 3] = scale;
     if (ground !== undefined && d2 < 14400 && this.ns < this.cap) { const q = this.ns++ * 4, a = this.sh.array; a[q] = x; a[q + 1] = ground + .05; a[q + 2] = z; a[q + 3] = .62; }
